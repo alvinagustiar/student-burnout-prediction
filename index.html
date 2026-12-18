@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prediksi Risiko Burnout Mahasiswa</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+  main{max-width:640px;margin:0 auto;padding:32px 20px 48px}
+  h1{font-size:28px;line-height:1.2;margin:0 0 8px}
+  p.note{color:#94a3b8;font-size:14px;line-height:1.5}
+  label{display:block;margin:16px 0 6px;font-size:14px;color:#cbd5e1}
+  input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font-size:16px}
+  button{margin-top:24px;width:100%;padding:14px;border:0;border-radius:10px;background:#38bdf8;color:#082f49;font-size:16px;font-weight:700;cursor:pointer}
+  #hasil{margin-top:28px;display:none;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  #hasil h2{margin:0 0 16px;font-size:22px}
+  .row{margin:10px 0;font-size:14px}
+  .bar{height:10px;background:#334155;border-radius:99px;overflow:hidden;margin-top:4px}
+  .fill{height:100%;background:#38bdf8}
+</style>
+</head>
+<body>
+<main>
+  <h1>Prediksi Risiko Burnout Mahasiswa</h1>
+  <p class="note">Model Logistic Regression (C=10), test accuracy 0.6944, F1-macro 0.6978.
+  Hasilnya level 0/1/2 apa adanya (arti resmi tiap level belum terkonfirmasi).
+  Dataset latih sintetis, buat keperluan tugas/eksperimen aja ya.
+  Versi Streamlit-nya ada di <code>app.py</code> di repo ini, model yang sama persis.</p>
+
+  <form id="form"></form>
+  <button id="prediksi" type="button">Prediksi</button>
+
+  <section id="hasil">
+    <h2 id="judul"></h2>
+    <div id="proba"></div>
+  </section>
+</main>
+<script>
+const LABELS = {
+  weekly_study_hours: "Jam belajar per minggu",
+  sleep_duration_hours: "Durasi tidur per hari (jam)",
+  enrolled_credits: "SKS yang diambil",
+  daily_screen_time_hours: "Screen time per hari (jam)",
+  previous_semester_gpa: "IPK semester sebelumnya (skala 0-100)",
+  commute_time_minutes: "Waktu perjalanan (menit)"
+};
+let W = null;
+async function init() {
+  W = await (await fetch("model_weights.json")).json();
+  const form = document.getElementById("form");
+  W.features.forEach((feat, i) => {
+    const label = document.createElement("label");
+    label.textContent = LABELS[feat] || feat;
+    const input = document.createElement("input");
+    input.type = "number"; input.step = "any"; input.id = feat;
+    input.value = W.median_imputation[i];
+    form.append(label, input);
+  });
+}
+function predict(values) {
+  const x = values.map((v, i) =>
+    ((v === null || Number.isNaN(v) ? W.median_imputation[i] : v) - W.scaler_mean[i]) / W.scaler_scale[i]);
+  const logits = W.coef.map((row, c) =>
+    row.reduce((sum, w, i) => sum + w * x[i], W.intercept[c]));
+  const max = Math.max(...logits);
+  const exp = logits.map(v => Math.exp(v - max));
+  const total = exp.reduce((a, b) => a + b, 0);
+  const proba = exp.map(v => v / total);
+  const best = proba.indexOf(Math.max(...proba));
+  return { level: W.classes[best], proba };
+}
+document.getElementById("prediksi").addEventListener("click", () => {
+  if (!W) return;
+  const values = W.features.map(f => {
+    const v = document.getElementById(f).value;
+    return v === "" ? null : parseFloat(v);
+  });
+  const { level, proba } = predict(values);
+  document.getElementById("judul").textContent = "Prediksi: level " + level;
+  document.getElementById("proba").innerHTML = W.classes.map((cls, i) =>
+    `<div class="row">Level ${cls}: ${(proba[i] * 100).toFixed(1)}%` +
+    `<div class="bar"><div class="fill" style="width:${(proba[i] * 100).toFixed(1)}%"></div></div></div>`
+  ).join("");
+  document.getElementById("hasil").style.display = "block";
+});
+init();
+</script>
+</body>
+</html>
